@@ -12,4 +12,4 @@ Inject the module into an IOPRP image on the dongle which the game loads (modify
 
 ## License
 
-This project is licensed under the AFLv3 license. Please read the `LICENSE` file for more information.  
+This project is licensed under the AFLv2 license. Please read the `LICENSE` file for more information.  
