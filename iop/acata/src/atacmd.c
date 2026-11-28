@@ -35,6 +35,7 @@ static int ata_ops_command(struct ac_ata_h *atah, int cmdpri, int pri)
 	// DMA ready stuff removed
 	ChangeThreadPriority(0, cmdpri);
 	// MMIO setting removed here
+	memset(regcontents, 0, sizeof(regcontents));
 	for ( count = 0; count < 6; count += 1 )
 	{
 		int xib;
@@ -59,6 +60,9 @@ static int ata_ops_command(struct ac_ata_h *atah, int cmdpri, int pri)
 				return -1;
 			if ( !atah->a_buf || atah->a_size < 512 )
 				return -1;
+			// -6 is "no device" to the callers (accdvd acd_identify, acatad do_identify)
+			if ( image_cd_open() < 0 )
+				return -6;
 			datau16 = (u16 *)(atah->a_buf);
 			memset(datau16, 0, 512);
 			// General configuration bit significant info
@@ -90,14 +94,15 @@ static int ata_ops_command(struct ac_ata_h *atah, int cmdpri, int pri)
 				return -1;
 			if ( !atah->a_buf || atah->a_size < 512 )
 				return -1;
+			if ( image_hd_open() < 0 )
+				return -6;
 			datau16 = (u16 *)(atah->a_buf);
 			memset(datau16, 0, 512);
 			// Device name from 16 bit words 27-47 are only used for output
-			// FIXME: Set the total sectors (in 512 byte units) here
-			maxlba = 0xFFFFFFFF;
-			// Total sectors hi
-			datau16[60] = (maxlba) & 0xFFFF;
+			maxlba = image_hd_sectors();
 			// Total sectors lo
+			datau16[60] = (maxlba) & 0xFFFF;
+			// Total sectors hi
 			datau16[61] = (maxlba >> 16) & 0xFFFF;
 		}
 		break;
@@ -110,17 +115,21 @@ static int ata_ops_command(struct ac_ata_h *atah, int cmdpri, int pri)
 			u32 readlen;
 
 			readlba = regcontents[3] | (regcontents[4] << 8) | (regcontents[5] << 16) | ((regcontents[6] & 0xF) << 24);
-			readlen = regcontents[2];
+			// A sector count of 0 means 256
+			readlen = regcontents[2] ? regcontents[2] : 256;
 			if ( (atah->a_flag & 4) )
 				return -1;
 			if ( !atah->a_size )
 				return 0;
 			if ( !atah->a_buf || (atah->a_size >> 9) != readlen || !(regcontents[6] & 0x40) )
 				return -1;
-			// FIXME: READ to atah->a_buf
-			(void)readlba;
-			// lba (512 byte sectors) = readlba
-			// count (512 byte sectors) = readlen
+			{
+				int ret;
+
+				ret = image_hd_rw(readlba, atah->a_buf, readlen, 0);
+				if ( ret < 0 )
+					return ret;
+			}
 		}
 		break;
 	case ATA_C_WRITE_DMA: // acatad
@@ -129,17 +138,21 @@ static int ata_ops_command(struct ac_ata_h *atah, int cmdpri, int pri)
 			u32 writelen;
 
 			writelba = regcontents[3] | (regcontents[4] << 8) | (regcontents[5] << 16) | ((regcontents[6] & 0xF) << 24);
-			writelen = regcontents[2];
+			// A sector count of 0 means 256
+			writelen = regcontents[2] ? regcontents[2] : 256;
 			if ( !(atah->a_flag & 4) )
 				return -1;
 			if ( !atah->a_size )
 				return 0;
 			if ( !atah->a_buf || (atah->a_size >> 9) != writelen || !(regcontents[6] & 0x40) )
 				return -1;
-			// FIXME: WRITE from atah->a_buf
-			(void)writelba;
-			// lba (512 byte sectors) = writelba
-			// count (512 byte sectors) = writelen
+			{
+				int ret;
+
+				ret = image_hd_rw(writelba, atah->a_buf, writelen, 1);
+				if ( ret < 0 )
+					return ret;
+			}
 		}
 		break;
 	case ATA_C_FLUSH_CACHE: // acatad

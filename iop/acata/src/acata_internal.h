@@ -71,4 +71,14 @@ extern int acAtaModuleStop();
 extern int acAtaModuleRestart(int argc, char **argv);
 extern int acAtaModuleStatus();
 
+extern void image_init(void);
+extern const char *image_cd_path;
+extern const char *image_hd_path;
+extern int image_cd_open(void);
+extern acUint32 image_cd_sectors(void);
+extern int image_cd_read(acUint32 lba, void *buf, acUint32 count);
+extern int image_hd_open(void);
+extern acUint32 image_hd_sectors(void);
+extern int image_hd_rw(acUint32 lba, void *buf, acUint32 count, int wr);
+
 #endif

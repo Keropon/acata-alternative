@@ -11,6 +11,8 @@
 #include "acata_internal.h"
 
 static struct ata_softc Atac;
+static char cd_path[128];
+static char hd_path[128];
 
 static void ata_timer_done(acTimerT timer, struct ata_softc *arg)
 {
@@ -172,12 +174,10 @@ int ata_probe(acAtaReg atareg)
 
 	(void)atareg;
 
-	active = 0;
-	// FIXME: do your init here and also check devices exist
-	// Primary active
-	active |= 1 << 0;
-	// Secondary active
-	// active |= 1 << 1;
+	// One device on the primary unit. The image files are opened on first use,
+	// so it answers IDENTIFY PACKET DEVICE when a disc image is present and
+	// IDENTIFY DEVICE when HDD chunks are present (atacmd.c).
+	active = 1 << 0;
 	return active;
 }
 
@@ -239,6 +239,18 @@ int acAtaModuleStart(int argc, char **argv)
 				{
 					prio = ata_module_optarg(opt_v11, prio);
 				}
+				// -i<path>: disc image; -h<prefix>: HDD chunk files (see image.c).
+				// Copied because argv is not guaranteed to outlive module start.
+				else if ( v13 == 'i' && *opt_v11 )
+				{
+					strncpy(cd_path, opt_v11, sizeof(cd_path) - 1);
+					image_cd_path = cd_path;
+				}
+				else if ( v13 == 'h' && *opt_v11 )
+				{
+					strncpy(hd_path, opt_v11, sizeof(hd_path) - 1);
+					image_hd_path = hd_path;
+				}
 			}
 			else
 			{
@@ -262,6 +274,7 @@ int acAtaModuleStart(int argc, char **argv)
 	Atac.requestq.q_next = 0;
 	DelayThread(delay);
 	ChangeThreadPriority(0, 123);
+	image_init();
 	index_v12 = ata_probe((acAtaReg)0xB6000000);
 	Atac.active = index_v12;
 	if ( index_v12 == 0 )
@@ -334,7 +347,6 @@ int acAtaModuleRestart(int argc, char **argv)
 int acAtaModuleStatus()
 {
 	int ret;
-#if 0
 	int state;
 
 	CpuSuspendIntr(&state);
@@ -346,7 +358,5 @@ int acAtaModuleStatus()
 			ret = 1;
 	}
 	CpuResumeIntr(state);
-#endif
-	ret = 2;
 	return ret;
 }

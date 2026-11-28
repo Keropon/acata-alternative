@@ -15,7 +15,9 @@
 
 #include <actimer.h>
 #include <intrman.h>
+#include <ioman.h>
 #include <loadcore.h>
+#include <modload.h>
 #include <stdio.h>
 #include <sysclib.h>
 #include <sysmem.h>

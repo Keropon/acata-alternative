@@ -17,16 +17,56 @@ IOP_OBJS = \
 	ata.o \
 	atacmd.o \
 	atapicmd.o \
+	$(IMAGE_OBJ) \
 	imports.o \
 	exports.o
 
 IOP_CFLAGS += -Wall -Wextra
 
+# Image backend: bd = raw partitions through ps2sdk BDM (SD card via mx4sio_bd),
+# file = image files through ioman (host: under PCSX2). See src/image_bd.c, src/image.c.
+# The bd backend embeds bdm.irx and the block device driver (ACATA_BD_IRX) and
+# starts them itself: the game loads ACATA/ACATAHD from a buffer sent by the EE,
+# and no other file on the dongle is reachable from the IOP at that point.
+ACATA_BACKEND ?= bd
+ACATA_BDM_IRX ?= $(PS2SDK)/iop/irx/bdm.irx
+ACATA_BD_IRX ?= $(PS2SDK)/iop/irx/mx4sio_bd.irx
+ifeq ($(ACATA_BACKEND),file)
+IMAGE_OBJ = image.o
+else
+IMAGE_OBJ = image_bd.o bdm_irx.o bd_irx.o
+endif
+
+# make ACATA_DEBUG=1: log every image read/write
+ifdef ACATA_DEBUG
+IOP_CFLAGS += -DACATA_DEBUG
+endif
+
+# make ACATA_CD_PATH=mass:cd.iso ACATA_HD_PATH=mass:hdd: default image paths
+ifdef ACATA_CD_PATH
+IOP_CFLAGS += -DACATA_CD_PATH=\"$(ACATA_CD_PATH)\"
+endif
+ifdef ACATA_HD_PATH
+IOP_CFLAGS += -DACATA_HD_PATH=\"$(ACATA_HD_PATH)\"
+endif
+
 all: $(IOP_BIN)
 
 clean:
-	rm -f $(IOP_OBJS) *.irx *.elf
+	rm -f $(IOP_OBJS) $(IOP_OBJS_DIR)*_irx.* image.o image_bd.o *.irx *.elf
 
 include $(PS2SDK)/Defs.make
 include $(PS2SDK)/samples/Makefile.pref
 include $(PS2SDK)/samples/Makefile.iopglobal
+
+# Embedded modules (bd backend): obj/<label>.c from the .irx via ps2sdk bin2c.
+$(IOP_OBJS_DIR)bdm_irx.c: $(ACATA_BDM_IRX)
+	mkdir -p $(IOP_OBJS_DIR)
+	$(PS2SDK)/bin/bin2c $< $@ bdm_irx
+
+$(IOP_OBJS_DIR)bd_irx.c: $(ACATA_BD_IRX)
+	mkdir -p $(IOP_OBJS_DIR)
+	$(PS2SDK)/bin/bin2c $< $@ bd_irx
+
+$(IOP_OBJS_DIR)%_irx.o: $(IOP_OBJS_DIR)%_irx.c
+	$(IOP_C_COMPILE) -c $< -o $@
