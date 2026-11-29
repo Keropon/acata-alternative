@@ -77,6 +77,11 @@ extern const char *image_hd_path;
 extern int image_cd_open(void);
 extern acUint32 image_cd_sectors(void);
 extern int image_cd_read(acUint32 lba, void *buf, acUint32 count);
+// Backend disc image (image.c, image_bd.c); image_cd.c serves it, or a disc inside the HDD image.
+extern int image_disc_open(void);
+extern acUint32 image_disc_sectors(void);
+extern int image_disc_read(acUint32 lba, void *buf, acUint32 count);
+extern int image_hd_visible(void);
 extern int image_hd_open(void);
 extern acUint32 image_hd_sectors(void);
 extern int image_hd_rw(acUint32 lba, void *buf, acUint32 count, int wr);

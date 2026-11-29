@@ -41,6 +41,7 @@ I_memset
 I_memcpy
 I_memcmp
 I_strcmp
+I_strncmp
 I_strncpy
 I_sprintf
 sysclib_IMPORTS_end

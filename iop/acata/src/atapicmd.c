@@ -72,7 +72,7 @@ static int atapi_ops_command(struct ac_ata_h *atah, int cmdpri, int pri)
 	ChangeThreadPriority(0, pri);
 	if ( image_cd_open() < 0 )
 		return -6;
-	// ponytail: size heuristic, a CD holds at most ~360000 sectors (80 min)
+	// warning: size heuristic, a CD holds at most ~360000 sectors (80 min)
 	g_scsi_mode_data.m_retry_pg01[2] = image_cd_sectors() > 405000 ? 0x41 : 0x01;
 	switch(atapi->ap_packet.u_b[0])
 	{

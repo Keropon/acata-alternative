@@ -10,7 +10,7 @@
 set -eu
 CARD=$1; shift
 ALIGN=2097152 # sectors: partitions start on 1 GiB boundaries
-# ponytail: 1 GiB alignment wastes up to 1 GiB per image; it keeps each partition
+# warning: 1 GiB alignment wastes up to 1 GiB per image; it keeps each partition
 # on whole 1 GiB chunks of a card image (tools/hostbd), use 2048 for real cards if space matters.
 start=$ALIGN table="label: gpt"$'\n'
 for img in "$@"; do

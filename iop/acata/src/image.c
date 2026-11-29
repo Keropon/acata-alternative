@@ -43,13 +43,13 @@ static int image_open_chunk(int chunk, int mode)
 	return open(path, mode);
 }
 
-int image_cd_open(void)
+int image_disc_open(void)
 {
 	int size;
 
 	if ( cd_fd >= 0 )
 		return 0;
-	// ponytail: opened on first use and retried on every later request until it works;
+	// warning: opened on first use and retried on every later request until it works;
 	// a device driver that registers later is picked up without a module option.
 	cd_fd = open(image_cd_path, O_RDONLY);
 	if ( cd_fd < 0 )
@@ -60,21 +60,21 @@ int image_cd_open(void)
 	return 0;
 }
 
-acUint32 image_cd_sectors(void)
+acUint32 image_disc_sectors(void)
 {
 	return cd_sectors;
 }
 
-int image_cd_read(acUint32 lba, void *buf, acUint32 count)
+int image_disc_read(acUint32 lba, void *buf, acUint32 count)
 {
 #ifdef ACATA_DEBUG
 	printf("acata: cd read %u+%u\n", (unsigned int)lba, (unsigned int)count);
 #endif
-	if ( image_cd_open() < 0 )
+	if ( image_disc_open() < 0 )
 		return -6;
 	if ( lba >= cd_sectors || count > cd_sectors - lba )
 		return -5;
-	// ponytail: one file with a signed 32-bit offset, so discs up to 2 GiB; a larger
+	// warning: one file with a signed 32-bit offset, so discs up to 2 GiB; a larger
 	// DVD needs the HDD chunk scheme.
 	if ( lseek(cd_fd, lba << 11, SEEK_SET) < 0 || read(cd_fd, buf, count << 11) != (int)(count << 11) )
 		return -5;

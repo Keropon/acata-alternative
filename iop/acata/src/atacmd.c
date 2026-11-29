@@ -94,7 +94,8 @@ static int ata_ops_command(struct ac_ata_h *atah, int cmdpri, int pri)
 				return -1;
 			if ( !atah->a_buf || atah->a_size < 512 )
 				return -1;
-			if ( image_hd_open() < 0 )
+			// hidden when the disc image is inside the HDD image (image_cd.c)
+			if ( !image_hd_visible() || image_hd_open() < 0 )
 				return -6;
 			datau16 = (u16 *)(atah->a_buf);
 			memset(datau16, 0, 512);

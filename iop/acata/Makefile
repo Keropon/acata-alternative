@@ -17,6 +17,7 @@ IOP_OBJS = \
 	ata.o \
 	atacmd.o \
 	atapicmd.o \
+	image_cd.o \
 	$(IMAGE_OBJ) \
 	imports.o \
 	exports.o
@@ -53,7 +54,7 @@ endif
 all: $(IOP_BIN)
 
 clean:
-	rm -f $(IOP_OBJS) $(IOP_OBJS_DIR)*_irx.* image.o image_bd.o *.irx *.elf
+	rm -rf $(IOP_OBJS_DIR) *.irx *.elf
 
 include $(PS2SDK)/Defs.make
 include $(PS2SDK)/samples/Makefile.pref

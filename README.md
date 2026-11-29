@@ -46,6 +46,62 @@ Dongle loaders usually start the driver without arguments, so the image names ca
 
 Other options from the original driver: `-c<prio>` command priority, `-p<prio>` thread priority, `-d<usec>` start delay.  
 
+### Disc inside the HDD image
+
+With either backend, the disc image can be `hdd:<id>` (`-ihdd:<id>` or `ACATA_CD_PATH=hdd:<id>`): the disc is then read from APA partition `<id>` of the HDD image (`src/image_cd.c`). The driver finds the partition through the APA chain at start and hides the HDD itself from `IDENTIFY DEVICE`, so the game sees only its drive. A `bd` build serves this with one SD card partition for any number of CD/DVD games, so every game, HDD or CD/DVD, runs from an HDD image.  
+
+A CD/DVD game reads its disc through `ACATA` → `ACCDVD` (disc driver, which also provides `cdrom0:`) → `ACCDVDE` (EE RPC server). Some games only open files, others read sectors through ACCDVDE's RPC; both end in ATAPI `READ` commands to `ACATA`. Nothing above the sector level is converted, so ACCDVD, ACCDVDE and the game are unchanged, and file reads and sector reads work alike.  
+
+#### hddhenshin
+
+`tools/hddhenshin` writes the HDD image: one C file with no dependencies besides the C library.
+
+```sh
+make -C tools/hddhenshin           # hddhenshin, with the system C compiler (gcc, clang, MinGW)
+make -C tools/hddhenshin windows   # hddhenshin.exe with a MinGW cross compiler (MINGW_CC=x86_64-w64-mingw32-gcc)
+
+hddhenshin hdd.img NM00014=dgc.iso NM00027=db1.iso       # raw HDD image
+hddhenshin -c acata/hdd NM00014=dgc.iso NM00027=db1.chd  # 1 GiB chunks
+```
+
+- `<id>` is the APA partition name, at most 11 characters, because the driver takes it as `hdd:<id>` in a 16-byte field. The game's NM id is a good choice.
+- A disc is an ISO with 2048-byte sectors or a CHD (extracted with `chdman extractdvd`, `$CHDMAN` overrides the path).
+- `-c` writes `<out>.000`, `<out>.001`, ... for the `file` backend, leaving out all-zero chunks except the last one. Existing `<out>.NNN` files are deleted first, since a leftover higher chunk would change the disk size.
+- Several discs can share one image. The image is limited to 128 GiB (28-bit LBA).
+
+The image is an APA disk like the 2x6 HDD games use. Its headers carry valid APA checksums, so PS2 HDD tools can list the partitions.
+
+| sector | partition | contents |
+|---|---|---|
+| 0 | `__mbr`, 128 MiB, type 0x0001 | APA MBR (`Sony Computer Entertainment Inc.`, version 2) |
+| aligned | `<id>`, type 0x0246 | one disc per partition |
+| gaps | free (type 0, no name) | |
+
+A disc partition is the smallest power of two from 128 MiB up that holds the disc, and starts at a multiple of its size, as APA allocates. Inside it:
+
+| sector | contents |
+|---|---|
+| 0–1 | APA header |
+| 0x800 | descriptor: `char magic[16] = "HDDHENSHIN"`, `u32 version = 1`, `u32 data` (first ISO sector from the partition start, 0x2000), `u32 sectors` (ISO size in 2048-byte sectors) |
+| 0x2000 | the ISO, contiguous |
+
+The descriptor gives the exact disc size, so `READ CAPACITY` and the CD/DVD detection see the original disc, not the partition size.  
+
+Each game's dongle then needs the driver as `ACATA`, set to its disc:
+
+- **SD card (`bd` backend):** write the HDD image to an SD card partition with `tools/mkcard.sh`, then
+  ```sh
+  tools/hddhenshin/dongle.sh dgc.ps2 iop/acata/acata.irx dgc-hdd.ps2 NM00014 sdc0p1
+  ```
+  patches a `bd` build to disc `hdd:NM00014` and HDD `sdc0p1` (default `sdc0p2`) and replaces the dongle's `ACATA`. Needs `perl` and `ps2vmc-tool` (`$PS2VMC`).
+- **Emulator (`file` backend):** build the driver with the paths, then copy it in with id `-`:
+  ```sh
+  make ACATA_BACKEND=file ACATA_CD_PATH=hdd:NM00014 ACATA_HD_PATH=host:acata/hdd
+  tools/hddhenshin/dongle.sh dgc.ps2 iop/acata/acata.irx dgc-hdd.ps2 -
+  ```
+
+Every CD/DVD dongle tested so far has `ACATA` as a separate file. A game that has its ATA driver only inside its IOPRP image needs the module injected there instead (see [Usage](#usage)).  
+
 ### Several games on one storage device
 
 Each game's dongle carries its own copy of the driver, so one SD card (or folder) can hold the images of several games, and the dongle that is plugged in selects which images are used. Build one driver per game with that game's partition, for example:
@@ -119,6 +175,21 @@ The IOP log shows BDM starting from the embedded copy, connecting `sdc0p0`, find
 `mx4sio_bd` itself, and its sharing of SIO2 with the dongle, are untested: PCSX2 does not emulate MX4SIO.  
 
 These results are from the tree at `546c2a9` plus the image backends.
+
+### Disc inside the HDD image
+
+One image made with `hddhenshin -c` from the Dragon Chronicle and Super Dragon Ball Z ISOs (`chdman extractdvd`), a 1 GiB image whose one chunk holds both discs. Each game's own dongle with `ACATA` replaced by an `ACATA_BACKEND=file ACATA_DEBUG=1` build with `ACATA_CD_PATH=hdd:<id>` and `ACATA_HD_PATH=host:acata/hh/hdd`:
+
+| game | partition | result |
+|---|---|---|
+| NM00014 Dragon Chronicle (CD) | `NM00014`, 256 MiB at sector 0x80000 | 105129 sectors found through the APA chain, ~2050 disc reads served from the HDD image; CARD R/W SYSTEM ERROR (as above) |
+| NM00027 Super Dragon Ball Z (DVD) | `NM00027`, 512 MiB at sector 0x100000 | 211172 sectors, ~1230 disc reads; attract mode (INSERT COIN) |
+
+The image's APA chain was also checked with a header dump: all checksums valid, `next`/`prev` linked as on the Fate and IDOLM@STER HDDs.  
+
+The runs above used an image from an earlier Perl draft of hddhenshin. The C version (Windows build) writes the same image apart from the header timestamps and checksums; with its image, Dragon Chronicle gave the same result (2049 disc reads, same screen), and Super Dragon Ball Z played its opening movie (~1100 disc reads, no errors) before the emulator window was closed outside the test. Raw and `-c` output have the same contents, and argument errors (long or duplicate names, `__` names, non-ISO input) stop before any file is written.
+
+Not tested: the `bd` backend and `dongle.sh` with this mode, and games known to read sectors through ACCDVDE's RPC were not singled out (they go through the same ATAPI path as file reads).
 
 All runs used the `ACATA_DEBUG=1` build to count image accesses (PCSX2x6 does not log ATAPI traffic). The original driver's own `acata:dma start` lines are absent in the HDD runs.  
 

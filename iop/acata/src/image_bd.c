@@ -140,30 +140,30 @@ static int bd_rw(struct block_device *bd, acUint32 lba, void *buf, acUint32 coun
 	return 0;
 }
 
-int image_cd_open(void)
+int image_disc_open(void)
 {
 	if ( cd_bd )
 		return 0;
 	cd_bd = bd_find(image_cd_path);
 	if ( !cd_bd )
 		return -6;
-	printf("acata: cd %s: %u sectors\n", image_cd_path, image_cd_sectors());
+	printf("acata: cd %s: %u sectors\n", image_cd_path, image_disc_sectors());
 	return 0;
 }
 
-acUint32 image_cd_sectors(void)
+acUint32 image_disc_sectors(void)
 {
 	return cd_bd ? (acUint32)(cd_bd->sectorCount >> 2) : 0;
 }
 
-int image_cd_read(acUint32 lba, void *buf, acUint32 count)
+int image_disc_read(acUint32 lba, void *buf, acUint32 count)
 {
 #ifdef ACATA_DEBUG
 	printf("acata: cd read %u+%u\n", (unsigned int)lba, (unsigned int)count);
 #endif
-	if ( image_cd_open() < 0 )
+	if ( image_disc_open() < 0 )
 		return -6;
-	if ( lba >= image_cd_sectors() || count > image_cd_sectors() - lba )
+	if ( lba >= image_disc_sectors() || count > image_disc_sectors() - lba )
 		return -5;
 	// 2048-byte disc sectors are four 512-byte card sectors.
 	return bd_rw(cd_bd, lba << 2, buf, count << 2, 0);
@@ -182,7 +182,7 @@ int image_hd_open(void)
 
 acUint32 image_hd_sectors(void)
 {
-	// ponytail: 28-bit LBA commands (atacmd.c) address at most 2^28 sectors (128 GiB).
+	// warning: 28-bit LBA commands (atacmd.c) address at most 2^28 sectors (128 GiB).
 	if ( !hd_bd )
 		return 0;
 	return hd_bd->sectorCount > 0x0FFFFFFF ? 0x0FFFFFFF : (acUint32)hd_bd->sectorCount;
