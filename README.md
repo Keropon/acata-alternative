@@ -40,6 +40,23 @@ The image size is the partition size. `tools/mkcard.sh <card> <image>...` writes
 
 `ioman` seeks take a signed 32-bit offset, which is why the HDD image is split. A missing HDD chunk reads as zeros (writes to it create the file), so all-zero regions of a dump can be left out. The disk size is the end of the highest-numbered chunk present, so always keep the last chunk. Images are opened on first use, and opening is retried on later requests. `tools/chd2chunks.sh <hdd.chd> <out-prefix>` (needs `chdman`) splits an HDD CHD, keeping only the chunks that are not all zeros, plus the last one.  
 
+### `mmce`: image files on an MMCE device through `mmcedrv`
+
+`make ACATA_BACKEND=mmce` reads image files from the SD card of an MMCE device (sd2psXtd, MemCard PRO2, ...) through `mmcedrv` from [mmceman](https://github.com/ps2-mmce/mmceman). The file handling is the `file` backend's (`src/image.c`); `src/mmce.c` sends its calls to `mmcedrv`, which hooks the game's `SIO2MAN` like `mx4sio_bd` does.
+
+| image | default path | option | format |
+|---|---|---|---|
+| CD/DVD | `mmce0:/acata/cd.iso` | `-i<path>` | 2048-byte sectors (ISO), one file, up to 32 GiB (read with `READ_SECTOR`) |
+| HDD | `mmce0:/acata/hdd` | `-h<prefix>` | 1 GiB chunk files `<prefix>.000`, ... as for the `file` backend |
+
+`mmce0:` is memory card slot 1 (SIO2 port 2), the dongle slot, so an sd2psXtd that serves the dongle also serves the images; `mmce1:` is slot 2. Both images must be on the same device.
+
+Upstream `mmcedrv` cannot open files (OPL opens them on the EE through `mmceman` and passes the descriptor), so `acata.irx` embeds the `mmcedrv.irx` built by `tools/mmcedrv`: the upstream sources plus `mmcedrv_open` (export 10) and `mmcedrv_close` (export 11), sending the same packets as `mmceman`'s `mmce0:` device. It needs an mmceman checkout:
+
+```sh
+make ACATA_BACKEND=mmce MMCEMAN_DIR=<mmceman checkout>   # default ../mmceman
+```
+
 ### Options
 
 Dongle loaders usually start the driver without arguments, so the image names can also be set at build time: `make ACATA_CD_PATH=sdc0p3 ACATA_HD_PATH=sdc0p4` (or file paths for the `file` backend).  
@@ -129,6 +146,7 @@ Requires the ps2sdk toolchain (`PS2SDK` set, `iopfixup` in `PATH`):
 ```sh
 make                          # iop/acata/acata.irx, bd backend with mx4sio_bd
 make ACATA_BACKEND=file       # file backend
+make ACATA_BACKEND=mmce       # mmce backend, needs MMCEMAN_DIR (see above)
 make ACATA_DEBUG=1            # also logs every image read/write to the IOP console
 make ACATA_BD_IRX=<file.irx>  # embed another BDM block device driver
 ```
@@ -173,6 +191,8 @@ The same four games, with each image in its own partition of one SD card image. 
 The IOP log shows BDM starting from the embedded copy, connecting `sdc0p0`, finding the four GPT partitions, and each driver opening only its own partition. Every partition size equals its image size, which confirms the extra GPT sector.  
 
 `mx4sio_bd` itself, and its sharing of SIO2 with the dongle, are untested: PCSX2 does not emulate MX4SIO.  
+
+The `mmce` backend is untested: PCSX2 does not emulate MMCE.  
 
 These results are from the tree at `546c2a9` plus the image backends.
 

@@ -25,15 +25,21 @@ IOP_OBJS = \
 IOP_CFLAGS += -Wall -Wextra
 
 # Image backend: bd = raw partitions through ps2sdk BDM (SD card via mx4sio_bd),
-# file = image files through ioman (host: under PCSX2). See src/image_bd.c, src/image.c.
+# file = image files through ioman (host: under PCSX2), mmce = image files on an
+# MMCE device (sd2psXtd) through mmcedrv. See src/image_bd.c, src/image.c, src/mmce.c.
 # The bd backend embeds bdm.irx and the block device driver (ACATA_BD_IRX) and
 # starts them itself: the game loads ACATA/ACATAHD from a buffer sent by the EE,
 # and no other file on the dongle is reachable from the IOP at that point.
 ACATA_BACKEND ?= bd
 ACATA_BDM_IRX ?= $(PS2SDK)/iop/irx/bdm.irx
 ACATA_BD_IRX ?= $(PS2SDK)/iop/irx/mx4sio_bd.irx
+# mmce: tools/mmcedrv builds mmcedrv.irx with open/close (MMCEMAN_DIR = mmceman checkout).
+ACATA_MMCEDRV_IRX ?= ../../tools/mmcedrv/mmcedrv.irx
 ifeq ($(ACATA_BACKEND),file)
 IMAGE_OBJ = image.o
+else ifeq ($(ACATA_BACKEND),mmce)
+IMAGE_OBJ = image.o mmce.o mmcedrv_irx.o
+IOP_CFLAGS += -DACATA_MMCE
 else
 IMAGE_OBJ = image_bd.o bdm_irx.o bd_irx.o
 endif
@@ -68,6 +74,13 @@ $(IOP_OBJS_DIR)bdm_irx.c: $(ACATA_BDM_IRX)
 $(IOP_OBJS_DIR)bd_irx.c: $(ACATA_BD_IRX)
 	mkdir -p $(IOP_OBJS_DIR)
 	$(PS2SDK)/bin/bin2c $< $@ bd_irx
+
+$(IOP_OBJS_DIR)mmcedrv_irx.c: $(ACATA_MMCEDRV_IRX)
+	mkdir -p $(IOP_OBJS_DIR)
+	$(PS2SDK)/bin/bin2c $< $@ mmcedrv_irx
+
+../../tools/mmcedrv/mmcedrv.irx:
+	$(MAKE) -C ../../tools/mmcedrv
 
 $(IOP_OBJS_DIR)%_irx.o: $(IOP_OBJS_DIR)%_irx.c
 	$(IOP_C_COMPILE) -c $< -o $@

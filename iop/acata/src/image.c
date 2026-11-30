@@ -18,6 +18,28 @@
 #define HD_CHUNK_SECTORS (1u << 21) // 1 GiB in 512-byte sectors
 #define HD_CHUNK_MAX 128 // 128 GiB, the 28-bit LBA limit
 
+#ifdef ACATA_MMCE
+// MMCE backend (mmce.c): the same files on the SD card of an MMCE device.
+int mmce_open(const char *path, int flags);
+int mmce_close(int fd);
+int mmce_read(int fd, void *buf, int size);
+int mmce_write(int fd, void *buf, int size);
+int mmce_lseek(int fd, int offset, int whence);
+int mmce_read_sector(int fd, acUint32 lba, void *buf, acUint32 count);
+acUint32 mmce_disc_sectors(int fd);
+#define open(path, flags) mmce_open(path, flags)
+#define close mmce_close
+#define read mmce_read
+#define write mmce_write
+#define lseek mmce_lseek
+#ifndef ACATA_CD_PATH
+#define ACATA_CD_PATH "mmce0:/acata/cd.iso"
+#endif
+#ifndef ACATA_HD_PATH
+#define ACATA_HD_PATH "mmce0:/acata/hdd"
+#endif
+#endif
+
 #ifndef ACATA_CD_PATH
 #define ACATA_CD_PATH "host:acata/cd.iso"
 #endif
@@ -54,8 +76,13 @@ int image_disc_open(void)
 	cd_fd = open(image_cd_path, O_RDONLY);
 	if ( cd_fd < 0 )
 		return -6;
+#ifdef ACATA_MMCE
+	(void)size;
+	cd_sectors = mmce_disc_sectors(cd_fd);
+#else
 	size = lseek(cd_fd, 0, SEEK_END);
 	cd_sectors = size > 0 ? (acUint32)size >> 11 : 0;
+#endif
 	printf("acata: cd %s: %u sectors\n", image_cd_path, (unsigned int)cd_sectors);
 	return 0;
 }
@@ -74,6 +101,9 @@ int image_disc_read(acUint32 lba, void *buf, acUint32 count)
 		return -6;
 	if ( lba >= cd_sectors || count > cd_sectors - lba )
 		return -5;
+#ifdef ACATA_MMCE
+	return mmce_read_sector(cd_fd, lba, buf, count);
+#endif
 	// warning: one file with a signed 32-bit offset, so discs up to 2 GiB; a larger
 	// DVD needs the HDD chunk scheme.
 	if ( lseek(cd_fd, lba << 11, SEEK_SET) < 0 || read(cd_fd, buf, count << 11) != (int)(count << 11) )
@@ -173,7 +203,9 @@ int image_hd_rw(acUint32 lba, void *buf, acUint32 count, int wr)
 	return 0;
 }
 
+#ifndef ACATA_MMCE
 // The file backend opens images on first use; nothing to set up.
 void image_init(void)
 {
 }
+#endif
