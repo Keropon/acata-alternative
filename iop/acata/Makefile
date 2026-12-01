@@ -44,6 +44,24 @@ else
 IMAGE_OBJ = image_bd.o bdm_irx.o bd_irx.o
 endif
 
+# make ACATA_READAHEAD=<sectors>: disc read-ahead for sequential reads (streams),
+# 2048-byte sectors, 0 = off; on by default where each read has a fixed cost (mmce).
+ifeq ($(ACATA_BACKEND),mmce)
+ACATA_READAHEAD ?= 32
+else
+ACATA_READAHEAD ?= 0
+endif
+IOP_CFLAGS += -DACATA_READAHEAD=$(ACATA_READAHEAD)
+
+# mmce: make ACATA_MMCE_ACK_WAIT=<0-4> (SIO2 wait cycles after /ACK, mmcedrv default 5),
+# ACATA_MMCE_NO_ALARMS=1 (no timeout alarm per 4 KiB block of a read)
+ifdef ACATA_MMCE_ACK_WAIT
+IOP_CFLAGS += -DACATA_MMCE_ACK_WAIT=$(ACATA_MMCE_ACK_WAIT)
+endif
+ifdef ACATA_MMCE_NO_ALARMS
+IOP_CFLAGS += -DACATA_MMCE_NO_ALARMS
+endif
+
 # make ACATA_DEBUG=1: log every image read/write
 ifdef ACATA_DEBUG
 IOP_CFLAGS += -DACATA_DEBUG

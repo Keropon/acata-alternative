@@ -64,7 +64,19 @@ void image_init(void)
 	if ( id >= 0 )
 		id = StartModule(id, "mmcedrv", 0, NULL, &ret);
 	if ( id < 0 || mmce_lookup() < 0 )
+	{
 		printf("acata: mmcedrv not loaded (%d)\n", id);
+		return;
+	}
+#ifdef ACATA_MMCE_ACK_WAIT
+	// SIO2 wait cycles after each /ACK, 0-4 (mmcedrv default 5); fewer is faster
+	// if the MMCE keeps up. OPL sets the same mmcedrv setting.
+	drv_config_set(1 /* MMCEDRV_SETTING_ACK_WAIT_CYCLES */, ACATA_MMCE_ACK_WAIT);
+#endif
+#ifdef ACATA_MMCE_NO_ALARMS
+	// No timeout alarm per 4 KiB of a sector read; a card that stops answering then hangs the read.
+	drv_config_set(2 /* MMCEDRV_SETTING_USE_ALARMS */, 0);
+#endif
 }
 
 int mmce_open(const char *path, int flags)

@@ -102,7 +102,8 @@ acUint32 image_cd_sectors(void)
 	return hh_start ? hh_sectors : 0;
 }
 
-int image_cd_read(acUint32 lba, void *buf, acUint32 count)
+// Reads from the disc image, without read-ahead.
+static int cd_read_direct(acUint32 lba, void *buf, acUint32 count)
 {
 	if ( !in_hdd() )
 		return image_disc_read(lba, buf, count);
@@ -116,3 +117,58 @@ int image_cd_read(acUint32 lba, void *buf, acUint32 count)
 	// 2048-byte disc sectors are four 512-byte HDD sectors.
 	return image_hd_rw(hh_start + (lba << 2), buf, count << 2, 0);
 }
+
+#if ACATA_READAHEAD > 0
+static acUint32 ra_buf[ACATA_READAHEAD << 9]; // word-aligned for DMA
+static acUint32 ra_lba;
+static acUint32 ra_count; // sectors in ra_buf; 0 = empty
+static acUint32 ra_next = (acUint32)-1; // sector after the previous request
+
+int image_cd_read(acUint32 lba, void *buf, acUint32 count)
+{
+	acUint8 *p;
+	acUint32 sectors;
+	int sequential;
+	int ret;
+
+	sequential = lba == ra_next;
+	ra_next = lba + count;
+	p = (acUint8 *)buf;
+	while ( count )
+	{
+		acUint32 n;
+
+		if ( ra_count && lba >= ra_lba && lba < ra_lba + ra_count )
+		{
+			n = ra_lba + ra_count - lba;
+			if ( n > count )
+				n = count;
+			memcpy(p, (acUint8 *)ra_buf + ((lba - ra_lba) << 11), n << 11);
+			lba += n;
+			count -= n;
+			p += n << 11;
+			continue;
+		}
+		if ( !sequential || count >= ACATA_READAHEAD )
+			return cd_read_direct(lba, p, count);
+		sectors = image_cd_sectors();
+		if ( lba >= sectors )
+			return -5;
+		n = sectors - lba;
+		if ( n > ACATA_READAHEAD )
+			n = ACATA_READAHEAD;
+		ra_count = 0;
+		ret = cd_read_direct(lba, ra_buf, n);
+		if ( ret < 0 )
+			return ret;
+		ra_lba = lba;
+		ra_count = n;
+	}
+	return 0;
+}
+#else
+int image_cd_read(acUint32 lba, void *buf, acUint32 count)
+{
+	return cd_read_direct(lba, buf, count);
+}
+#endif

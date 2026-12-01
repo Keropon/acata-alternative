@@ -51,6 +51,8 @@ The image size is the partition size. `tools/mkcard.sh <card> <image>...` writes
 
 `mmce0:` is memory card slot 1 (SIO2 port 2), the dongle slot, so an sd2psXtd that serves the dongle also serves the images; `mmce1:` is slot 2. Both images must be on the same device.
 
+Every read is a command round trip to the MMCE plus an SD access, so streamed data (FMVs, which accdvd reads in small sequential requests) is limited by the number of requests, not the transfer rate. The mmce build therefore reads ahead: a read that continues the previous one fetches `ACATA_READAHEAD` sectors (default 32, 64 KiB) and serves the next reads from them; random reads are not affected. Larger values mean fewer requests but hold SIO2, which the dongle shares, for longer per request. Two `mmcedrv` settings can also be set at build time: `ACATA_MMCE_ACK_WAIT=<0-4>` (SIO2 wait cycles after each /ACK, `mmcedrv` default 5; lower is faster if the MMCE keeps up) and `ACATA_MMCE_NO_ALARMS=1` (no timeout alarm per 4 KiB of a read; a card that stops answering then hangs the read).
+
 Upstream `mmcedrv` cannot open files (OPL opens them on the EE through `mmceman` and passes the descriptor), so `acata.irx` embeds the `mmcedrv.irx` built by `tools/mmcedrv`: the upstream sources plus `mmcedrv_open` (export 10) and `mmcedrv_close` (export 11), sending the same packets as `mmceman`'s `mmce0:` device. It needs an mmceman checkout:
 
 ```sh
@@ -148,6 +150,7 @@ make                          # iop/acata/acata.irx, bd backend with mx4sio_bd
 make ACATA_BACKEND=file       # file backend
 make ACATA_BACKEND=mmce       # mmce backend, needs MMCEMAN_DIR (see above)
 make ACATA_DEBUG=1            # also logs every image read/write to the IOP console
+make ACATA_READAHEAD=64       # disc read-ahead in 2048-byte sectors (mmce default 32, others 0)
 make ACATA_BD_IRX=<file.irx>  # embed another BDM block device driver
 ```
 

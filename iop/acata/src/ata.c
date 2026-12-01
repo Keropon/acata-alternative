@@ -16,16 +16,9 @@ static char hd_path[128];
 
 static void ata_timer_done(acTimerT timer, struct ata_softc *arg)
 {
-	struct ac_ata_h *atah;
-	int thid;
-
 	(void)timer;
-	atah = arg->atah;
-	thid = arg->thid;
 	Kprintf("acata:timer_done\n");
-	atah->a_state = 0x1ff;
-	if ( thid )
-		iReleaseWaitThread(thid);
+	arg->atah->a_state = 0x1ff;
 }
 
 static void ata_thread(void *arg)
